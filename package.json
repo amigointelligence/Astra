@@ -1,7 +1,7 @@
 {
   "name": "astra-browser",
   "productName": "Astra",
-  "version": "2.0.1",
+  "version": "2.0.2",
   "description": "Astra — an original Chromium browser with ChatNeo, built for Windows.",
   "main": "src/main/main.cjs",
   "author": {

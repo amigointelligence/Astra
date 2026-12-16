@@ -37,7 +37,7 @@ header{flex:none;position:relative;z-index:10;background:var(--bg)}
 .tab.pinned .tab-label,.tab.pinned .tab-close{display:none}
 .favicon{width:16px;height:16px;flex:none;display:grid;place-items:center;color:var(--muted)}
 .favicon img{width:16px;height:16px;object-fit:contain;border-radius:3px}
-.favicon img.internal-icon{filter:grayscale(1);opacity:.84}
+.favicon img.new-tab-icon{filter:none;opacity:1}
 .loading{width:13px;height:13px;border:1.8px solid var(--edge);border-top-color:var(--blue);border-radius:50%;animation:spin .8s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
 .tab-audio{color:var(--muted)}

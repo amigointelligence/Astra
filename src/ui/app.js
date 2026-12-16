@@ -132,7 +132,7 @@ function queueLayout(){cancelAnimationFrame(layoutFrame);layoutFrame=requestAnim
 });}
 function tabMarkup(tab){
   const favicon=safeImage(tab.favicon);
-  const visual=tab.loading?'<span class="loading"></span>':favicon?`<img src="${esc(favicon)}" alt="" referrerpolicy="no-referrer">`:tab.kind==='web'?icon('globe',15):'<img class="internal-icon" src="../../assets/Astra.png" alt="">';
+  const visual=tab.loading?'<span class="loading"></span>':favicon?`<img src="${esc(favicon)}" alt="" referrerpolicy="no-referrer">`:tab.kind==='web'?icon('globe',15):'<img class="new-tab-icon" src="../../assets/Astra-newtab.png" alt="">';
   return `<div class="tab${tab.id===state.activeId?' active':''}${tab.pinned?' pinned':''}" role="tab" aria-selected="${tab.id===state.activeId}" tabindex="${tab.id===state.activeId?0:-1}" draggable="true" data-tab="${esc(tab.id)}" title="${esc(tab.title||'New Tab')}"><span class="favicon">${visual}</span><span class="tab-label">${esc(tab.title||'New Tab')}</span>${tab.audible?`<span class="tab-audio">${icon('sound',12)}</span>`:''}<button class="tab-close" data-close-tab="${esc(tab.id)}" title="Close tab" aria-label="Close ${esc(tab.title||'tab')}">${icon('close',12)}</button></div>`;
 }
 function sameId(value){return state.tabs.find(t=>String(t.id)===value)?.id;}

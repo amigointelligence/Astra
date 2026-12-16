@@ -23,6 +23,15 @@ test('dynamic UI styles work while scripts stay locked to local files', () => {
   assert.doesNotMatch(html, /script-src 'self' 'unsafe-inline'/);
 });
 
+test('new-tab favicon uses the supplied grey icon without the old grayscale treatment', () => {
+  const style = fs.readFileSync(path.join(root, 'src/ui/style.css'), 'utf8');
+  assert.match(app, /class="new-tab-icon" src="\.\.\/\.\.\/assets\/Astra-newtab\.png"/);
+  assert.doesNotMatch(app, /class="internal-icon" src="\.\.\/\.\.\/assets\/Astra\.png"/);
+  assert.match(style, /\.favicon img\.new-tab-icon\{filter:none;opacity:1\}/);
+  assert.doesNotMatch(style, /\.favicon img\.internal-icon/);
+  assert.ok(fs.existsSync(path.join(root, 'assets/Astra-newtab.png')));
+});
+
 test('ChatNeo identity is restored from the profile and saved when sign-in succeeds', () => {
   const main = fs.readFileSync(path.join(root, 'src/main/main.cjs'), 'utf8');
   assert.match(main, /cleanIdentity\(this\.data\.neoIdentity\)/);
