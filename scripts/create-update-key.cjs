@@ -1,0 +1,13 @@
+'use strict';
+const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
+const privateFile=process.argv[2];
+if(!privateFile)throw new Error('Choose a private signing-key path outside this source folder.');
+const destination=path.resolve(privateFile),root=path.resolve(__dirname,'..');
+if(destination===root||destination.startsWith(root+path.sep))throw new Error('Keep the private signing key outside the source folder.');
+const publicFile=path.join(root,'assets','update-public-key.pem');
+if(fs.existsSync(destination)||fs.existsSync(publicFile))throw new Error('An existing update key must not be replaced.');
+const keys=crypto.generateKeyPairSync('ed25519');
+fs.mkdirSync(path.dirname(destination),{recursive:true});
+fs.writeFileSync(destination,keys.privateKey.export({type:'pkcs8',format:'pem'}),{flag:'wx',mode:0o600});
+fs.writeFileSync(publicFile,keys.publicKey.export({type:'spki',format:'pem'}),{flag:'wx'});
+console.log('Created the public update-verification key. Keep the private signing key private and backed up.');

@@ -1,0 +1,42 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const root = path.resolve(__dirname, '..');
+const app = fs.readFileSync(path.join(root, 'src/ui/app.js'), 'utf8');
+const html = fs.readFileSync(path.join(root, 'src/ui/index.html'), 'utf8');
+
+test('document clicks only treat profile-menu swatches as accent choices', () => {
+  assert.match(app, /event\.target\.closest\('#accent-swatches \[data-accent\]'\)/);
+  assert.doesNotMatch(app, /event\.target\.closest\('\[data-accent\]'\)/);
+});
+
+test('welcome sign-in dismisses the prompt and opens ChatNeo', () => {
+  assert.match(app, /#welcome-signin'\)\)\{ invoke\('dismiss-welcome'\); invoke\('neo-login'\); return; \}/);
+});
+
+test('dynamic UI styles work while scripts stay locked to local files', () => {
+  assert.match(html, /style-src 'self' 'unsafe-inline'/);
+  assert.doesNotMatch(html, /script-src 'self' 'unsafe-inline'/);
+});
+
+test('ChatNeo identity is restored from the profile and saved when sign-in succeeds', () => {
+  const main = fs.readFileSync(path.join(root, 'src/main/main.cjs'), 'utf8');
+  assert.match(main, /cleanIdentity\(this\.data\.neoIdentity\)/);
+  assert.match(main, /this\.data\.neoIdentity\s*=\s*identity;\s*this\.changed\(\)/);
+  assert.match(main, /cookies\.flushStore\(\)/);
+  assert.match(main, /originOf\(tab\.url\)\s*===\s*originOf\(CHATNEO\)/);
+});
+
+test('saved ChatNeo sign-in is encrypted, restored, and attached only to ChatNeo API calls', () => {
+  const main = fs.readFileSync(path.join(root, 'src/main/main.cjs'), 'utf8');
+  assert.match(main, /createTokenStore\(\{/);
+  assert.match(main, /watchNeoLogin\(wc\)/);
+  assert.match(main, /tokenFromAuthResponse\(response\.url, result\?\.body\)/);
+  assert.match(main, /clearNeoSession\(\)/);
+  assert.ok(main.includes('headers.Authorization = `Bearer ${this.tokens.value}`'));
+  assert.doesNotMatch(main, /this\.data\.neoToken\s*=\s*token/);
+});

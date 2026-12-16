@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https: data:; base-uri 'none'; form-action 'none'">
+  <title>ChatNeo · Astra</title>
+  <link rel="stylesheet" href="sidebar.css">
+</head>
+<body>
+  <header class="side-top">
+    <img src="../../assets/ChatNeo.png" alt="" width="21" height="21"><strong>ChatNeo</strong><span class="spacer"></span>
+    <button id="history" class="icon-button" title="Chat history" aria-label="Chat history"></button>
+    <button id="new-chat" class="icon-button" title="New chat" aria-label="New chat"></button>
+    <button id="close" class="icon-button" title="Close sidebar" aria-label="Close sidebar"></button>
+  </header>
+  <div class="context-tools">
+    <label class="tab-choice"><span id="tabs-icon"></span><select id="context-tab" aria-label="Choose an attached browser tab"><option value="">Choose a tab</option></select></label>
+    <button id="share-screen" title="Choose a screen to share when you send"></button>
+  </div>
+  <main id="thread" class="thread" aria-label="ChatNeo conversation"></main>
+  <div class="composer-slot">
+    <div id="share-feedback" class="share-feedback" aria-live="polite" hidden></div>
+    <form id="composer" class="composer compact">
+      <button id="context-pill" class="context" type="button" aria-pressed="false"></button>
+      <div id="extras" class="extras" hidden></div>
+      <div class="entry">
+        <textarea id="prompt" rows="1" maxlength="24000" placeholder="Ask ChatNeo…" aria-label="Ask ChatNeo"></textarea>
+        <button id="upload" class="plus" type="button" title="Upload files" aria-label="Upload files"></button>
+        <label class="model"><select id="model" aria-label="ChatNeo model"><option value="io">4.2 Io</option><option value="exo">4.2 Exo</option></select><span id="model-down"></span></label>
+        <button id="send" class="submit" type="submit" title="Send" aria-label="Send"></button>
+        <input id="files" type="file" multiple accept="image/*,text/*,.csv,.md,.json,.py,.js" hidden>
+      </div>
+    </form>
+    <p id="privacy-note" class="privacy-note"></p>
+  </div>
+  <section id="history-drawer" class="history-drawer" hidden aria-label="Chat history">
+    <div class="drawer-heading"><strong>Chat history</strong><span class="spacer"></span><button id="close-history" class="icon-button" title="Close chat history" aria-label="Close chat history"></button></div>
+    <label class="filter"><span id="history-search-icon"></span><input id="history-search" type="search" placeholder="Search chats" aria-label="Search chats"></label>
+    <div id="history-list" class="history-list"></div>
+    <button id="login" class="drawer-foot">Sign in to ChatNeo</button>
+  </section>
+  <div id="toast" role="status" aria-live="polite" hidden></div>
+  <script src="sidebar.js"></script>
+</body>
+</html>

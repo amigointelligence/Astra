@@ -1,0 +1,194 @@
+name: Windows builds
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Build a preview or prepare a stable release with authenticated updates
+        required: true
+        type: choice
+        default: preview
+        options:
+          - preview
+          - stable-release
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-${{ github.workflow }}-${{ github.ref }}-${{ inputs.mode || 'preview' }}
+  cancel-in-progress: true
+
+jobs:
+  preview:
+    name: Preview installer
+    if: github.event_name != 'workflow_dispatch' || inputs.mode == 'preview'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      ASTRA_RELEASE: '0'
+      ASTRA_SIGNED_RELEASE: '0'
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Ensure the Electron runtime is installed
+        shell: pwsh
+        run: |
+          if (-not (Test-Path -LiteralPath 'node_modules/electron/dist/electron.exe')) {
+            node node_modules/electron/install.js
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+      - name: Test browser model and update security
+        run: npm test
+      - name: Test the Electron browser
+        run: npm run test:browser
+      - name: Build preview installer
+        run: npm run dist
+      - name: Record installer checksum
+        shell: pwsh
+        run: |
+          $installer = Get-Item -LiteralPath 'dist/Astra-Preview-Setup.exe'
+          $digest = (Get-FileHash -LiteralPath $installer.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$digest  $($installer.Name)" | Set-Content -LiteralPath 'dist/SHA256SUMS.txt' -Encoding utf8
+      - name: Upload preview installer
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: Astra-Windows-preview-${{ github.run_number }}
+          path: |
+            dist/Astra-Preview-Setup.exe
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
+  stable-release:
+    name: Prepare stable release
+    if: github.event_name == 'workflow_dispatch' && inputs.mode == 'stable-release' && github.ref == 'refs/heads/main'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    environment: windows-release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Require a stable package version
+        run: node -e "const v=require('./package.json').version; if(!/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(v)) throw new Error('Set a stable x.y.z package version before preparing a stable release.');"
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Ensure the Electron runtime is installed
+        shell: pwsh
+        run: |
+          if (-not (Test-Path -LiteralPath 'node_modules/electron/dist/electron.exe')) {
+            node node_modules/electron/install.js
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+      - name: Test browser model and update security
+        run: npm test
+      - name: Test the Electron browser
+        run: npm run test:browser
+      - name: Build stable installer with optional Windows signing
+        shell: pwsh
+        env:
+          ASTRA_RELEASE: '1'
+          ASTRA_PUBLISHER_NAME: ${{ vars.WINDOWS_PUBLISHER_NAME }}
+          CSC_LINK: ${{ secrets.WINDOWS_CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.WINDOWS_CSC_KEY_PASSWORD }}
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: |
+          $env:ASTRA_SIGNED_RELEASE = '0'
+          if (-not [string]::IsNullOrWhiteSpace($env:CSC_LINK)) {
+            if ([string]::IsNullOrWhiteSpace($env:ASTRA_PUBLISHER_NAME)) {
+              throw 'A Windows certificate requires its actual WINDOWS_PUBLISHER_NAME.'
+            }
+            $env:ASTRA_SIGNED_RELEASE = '1'
+          }
+          "ASTRA_AUTHENTICODE_USED=$($env:ASTRA_SIGNED_RELEASE)" | Add-Content -LiteralPath $env:GITHUB_ENV -Encoding utf8
+          npm run dist
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify Windows signature when configured
+        if: env.ASTRA_AUTHENTICODE_USED == '1'
+        shell: pwsh
+        env:
+          ASTRA_PUBLISHER_NAME: ${{ vars.WINDOWS_PUBLISHER_NAME }}
+        run: |
+          foreach ($file in @('dist/win-unpacked/Astra.exe', 'dist/Astra-Setup.exe')) {
+            $signature = Get-AuthenticodeSignature -LiteralPath $file
+            if ($signature.Status -ne 'Valid' -or $signature.SignatureType -ne 'Authenticode' -or -not $signature.SignerCertificate) {
+              throw "The built file does not have a valid embedded Windows signature: $file"
+            }
+            $simpleName = $signature.SignerCertificate.GetNameInfo([System.Security.Cryptography.X509Certificates.X509NameType]::SimpleName, $false)
+            if ($env:ASTRA_PUBLISHER_NAME -cne $simpleName -and $env:ASTRA_PUBLISHER_NAME -cne $signature.SignerCertificate.Subject) {
+              throw "The built file is signed by an unexpected Windows publisher: $file"
+            }
+          }
+      - name: Authenticate release with the existing Ed25519 key
+        shell: pwsh
+        env:
+          ASTRA_UPDATE_PRIVATE_KEY: ${{ secrets.ASTRA_UPDATE_PRIVATE_KEY }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:ASTRA_UPDATE_PRIVATE_KEY)) {
+            throw 'Configure ASTRA_UPDATE_PRIVATE_KEY in windows-release using the existing private release key. Do not replace the embedded public key.'
+          }
+          $taskKeyPath = Join-Path $env:RUNNER_TEMP ('astra-update-key-' + [guid]::NewGuid().ToString('N') + '.pem')
+          "ASTRA_UPDATE_KEY_FILE=$taskKeyPath" | Add-Content -LiteralPath $env:GITHUB_ENV -Encoding utf8
+          $env:ASTRA_UPDATE_KEY_FILE = $taskKeyPath
+          try {
+            [System.IO.File]::WriteAllText($taskKeyPath, $env:ASTRA_UPDATE_PRIVATE_KEY, [System.Text.UTF8Encoding]::new($false))
+            node -e "const fs=require('node:fs'),c=require('node:crypto');const k=c.createPrivateKey(fs.readFileSync(process.env.ASTRA_UPDATE_KEY_FILE));if(k.asymmetricKeyType!=='ed25519')throw Error('Ed25519 release key required');const a=c.createPublicKey(k).export({type:'spki',format:'der'}),b=c.createPublicKey(fs.readFileSync('assets/update-public-key.pem')).export({type:'spki',format:'der'});if(a.length!==b.length||!c.timingSafeEqual(a,b))throw Error('Release key does not match the public key embedded in installed Astra');"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            $taskVersion = (node -p "require('./package.json').version").Trim()
+            node scripts/sign-update.cjs --key $taskKeyPath --installer 'dist/Astra-Setup.exe' --version $taskVersion --out 'dist/astra-update.json'
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            node -e "const fs=require('node:fs'),c=require('node:crypto');const{verifyEnvelope}=require('./src/main/release-updater.cjs');const p=verifyEnvelope(JSON.parse(fs.readFileSync('dist/astra-update.json','utf8')),c.createPublicKey(fs.readFileSync('assets/update-public-key.pem')));if(p.version!==require('./package.json').version)throw Error('Signed manifest version mismatch');"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          } finally {
+            if (Test-Path -LiteralPath $taskKeyPath) { Remove-Item -LiteralPath $taskKeyPath -Force }
+          }
+      - name: Remove temporary release key
+        if: always()
+        shell: pwsh
+        run: |
+          if (-not [string]::IsNullOrWhiteSpace($env:ASTRA_UPDATE_KEY_FILE)) {
+            $taskKeyPath = [System.IO.Path]::GetFullPath($env:ASTRA_UPDATE_KEY_FILE)
+            $taskTempRoot = [System.IO.Path]::GetFullPath($env:RUNNER_TEMP).TrimEnd('\') + '\'
+            if (-not $taskKeyPath.StartsWith($taskTempRoot, [System.StringComparison]::OrdinalIgnoreCase) -or [System.IO.Path]::GetFileName($taskKeyPath) -notlike 'astra-update-key-*.pem') {
+              throw 'Refusing to remove an unexpected key path.'
+            }
+            if (Test-Path -LiteralPath $taskKeyPath) { Remove-Item -LiteralPath $taskKeyPath -Force }
+          }
+      - name: Record release checksums
+        shell: pwsh
+        run: |
+          $lines = foreach ($name in @('Astra-Setup.exe', 'astra-update.json')) {
+            $file = Get-Item -LiteralPath (Join-Path 'dist' $name)
+            $digest = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$digest  $($file.Name)"
+          }
+          $lines | Set-Content -LiteralPath 'dist/SHA256SUMS.txt' -Encoding utf8
+      - name: Upload stable release files for review
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: Astra-Windows-stable-${{ github.run_number }}
+          path: |
+            dist/Astra-Setup.exe
+            dist/astra-update.json
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30

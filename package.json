@@ -1,0 +1,30 @@
+{
+  "name": "astra-browser",
+  "productName": "Astra",
+  "version": "2.0.1",
+  "description": "Astra — an original Chromium browser with ChatNeo, built for Windows.",
+  "main": "src/main/main.cjs",
+  "author": {
+    "name": "Amigo Intelligence",
+    "email": "amigomanagment@gmail.com"
+  },
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/*.test.cjs",
+    "test:browser": "node scripts/smoke.cjs",
+    "icons": "node scripts/icons.cjs",
+    "pack": "npm run icons && electron-builder --win --x64 --dir --config electron-builder.cjs --publish never",
+    "dist": "npm run icons && electron-builder --win nsis --x64 --config electron-builder.cjs --publish never"
+  },
+  "dependencies": {
+    "electron-updater": "6.8.11",
+    "js-yaml": "4.1.1"
+  },
+  "devDependencies": {
+    "electron": "45.7.0",
+    "electron-builder": "26.18.0",
+    "playwright": "1.66.0",
+    "sharp": "0.35.6"
+  }
+}

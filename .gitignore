@@ -1,0 +1,10 @@
+node_modules/
+dist/
+test-results/
+*.pfx
+*.p12
+*.pem
+!assets/update-public-key.pem
+.env
+.env.*
+!release.env.example
