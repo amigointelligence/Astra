@@ -30,7 +30,9 @@ function esc(value){return String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;'
 function safeImage(value){try{const u=new URL(value);return u.protocol==='https:'||/^data:image\/(png|jpe?g|gif|webp|x-icon|vnd.microsoft.icon);/i.test(value)?value:'';}catch{return '';}}
 let state={version:'',private:false,profile:{id:'default',name:'Personal'},profiles:[],tabs:[],activeId:null,bookmarks:[],history:[],downloads:[],settings:{theme:'system',searchEngine:'google',restoreSession:true,verticalTabs:false,blockTrackers:true,doNotTrack:false,showBookmarksBar:false,accentColor:'default',profilePhoto:'',welcomeSeen:false},update:{status:'unavailable'},extensions:[],identity:null,neoModel:'io',welcome:false};
 let pageKey='',pageSnapshot='',toastTimer,findVisible=false,layoutFrame,historyQuery='';
-const neoChats=new Map(),neoJobs=new Map(),neoAccounts=new Set();
+const neoChats=new Map(),neoJobs=new Map(),neoAccounts=new Set(),seenTabs=new Set(),arrivingTabs=new Map(),homeArrivals=new Map();
+const ARRIVAL_MS=500;
+let tabsRendered=false;
 const active=()=>state.tabs.find(t=>t.id===state.activeId);
 const exoAllowed=()=>!state.private&&!!state.identity?.plus;
 const chatModel=()=>exoAllowed()&&state.neoModel==='exo'?'exo':'io';
@@ -135,7 +137,32 @@ function queueLayout(){cancelAnimationFrame(layoutFrame);layoutFrame=requestAnim
 function tabMarkup(tab){
   const favicon=safeImage(tab.favicon);
   const visual=tab.loading?'<span class="loading"></span>':favicon?`<img src="${esc(favicon)}" alt="" referrerpolicy="no-referrer">`:tab.kind==='web'?icon('globe',15):'<img class="new-tab-icon" src="../../assets/Astra-newtab.png" alt="">';
-  return `<div class="tab${tab.id===state.activeId?' active':''}${tab.pinned?' pinned':''}" role="tab" aria-selected="${tab.id===state.activeId}" tabindex="${tab.id===state.activeId?0:-1}" draggable="true" data-tab="${esc(tab.id)}" title="${esc(tab.title||'New Tab')}"><span class="favicon">${visual}</span><span class="tab-label">${esc(tab.title||'New Tab')}</span>${tab.audible?`<span class="tab-audio">${icon('sound',12)}</span>`:''}<button class="tab-close" data-close-tab="${esc(tab.id)}" title="Close tab" aria-label="Close ${esc(tab.title||'tab')}">${icon('close',12)}</button></div>`;
+  let entering=false,delay=0;
+  if(tabsRendered){
+    const start=arrivingTabs.get(tab.id);
+    if(start===undefined){
+      if(!seenTabs.has(tab.id)){
+        const now=Date.now();
+        arrivingTabs.set(tab.id,now);
+        if(tab.kind==='home')homeArrivals.set(tab.id,now);
+        entering=true;
+      }
+    }else{
+      delay=Date.now()-start;
+      if(delay>=ARRIVAL_MS)arrivingTabs.delete(tab.id);
+      else entering=true;
+    }
+  }
+  const arrivalStyle=entering?` style="animation-delay:-${Math.max(0,Math.min(delay,ARRIVAL_MS-1))}ms"`:'';
+  return `<div class="tab${tab.id===state.activeId?' active':''}${tab.pinned?' pinned':''}${entering?' tab-new':''}"${arrivalStyle} role="tab" aria-selected="${tab.id===state.activeId}" tabindex="${tab.id===state.activeId?0:-1}" draggable="true" data-tab="${esc(tab.id)}" title="${esc(tab.title||'New Tab')}"><span class="favicon">${visual}</span><span class="tab-label">${esc(tab.title||'New Tab')}</span>${tab.audible?`<span class="tab-audio">${icon('sound',12)}</span>`:''}<button class="tab-close" data-close-tab="${esc(tab.id)}" title="Close tab" aria-label="Close ${esc(tab.title||'tab')}">${icon('close',12)}</button></div>`;
+}
+function renderTabLists(){
+  const markup=state.tabs.map(tabMarkup).join('');
+  $('tabs').innerHTML=markup;
+  $('vertical-tabs').innerHTML=markup;
+  seenTabs.clear();
+  for(const tab of state.tabs)seenTabs.add(tab.id);
+  tabsRendered=true;
 }
 function sameId(value){return state.tabs.find(t=>String(t.id)===value)?.id;}
 function bindTabs(container){
@@ -159,8 +186,7 @@ function render(next){
   document.body.classList.toggle('private',!!state.private);
   const tab=active();
   document.title=`${tab?.title||'Astra'}${state.private?' · Private':''} — Astra`;
-  $('tabs').innerHTML=state.tabs.map(tabMarkup).join('');
-  $('vertical-tabs').innerHTML=state.tabs.map(tabMarkup).join('');
+  renderTabLists();
   $('vertical-rail').hidden=!state.settings.verticalTabs;
   $('private-label').hidden=!state.private;
   $('window-label').textContent=state.private?'Astra · Private':'Astra';
@@ -220,7 +246,11 @@ function renderPage(tab){
 function renderHome(){
   const focused=document.activeElement?.id==='home-query';
   const chat=neoChat(),draft=chat.draft||'',model=chatModel(),models=exoAllowed()?['io','exo']:['io'];
-  $('content').innerHTML=`<section class="home original-home${chat.messages.length?' has-thread':''}">
+  const homeStart=homeArrivals.get(state.activeId);const homeElapsed=homeStart!==undefined?Date.now()-homeStart:0;
+  const arriving=homeStart!==undefined&&homeElapsed<ARRIVAL_MS;
+  if(homeStart!==undefined&&!arriving)homeArrivals.delete(state.activeId);
+  const homeStyle=arriving?` style="--home-arrival-delay:-${Math.min(homeElapsed,ARRIVAL_MS-1)}ms"`:'';
+  $('content').innerHTML=`<section class="home original-home${chat.messages.length?' has-thread':''}${arriving?' home-arrive':''}"${homeStyle}>
     <div class="home-nav"><button id="neo-history" class="drawer-toggle" title="Chat history" aria-label="Chat history">${icon('panel',21)}</button><button id="neo-model" class="model-pick" title="${exoAllowed()?'Choose model':'4.2 Io · ChatNeo Plus unlocks Exo'}" aria-label="Choose model">4.2 ${model==='exo'?'Exo':'Io'}${icon('down',14)}</button><div id="neo-model-menu" class="model-menu" hidden>${models.map(value=>`<button type="button" data-neo-model="${value}"><img src="../../assets/ChatNeo.png" alt="" width="17" height="17">4.2 ${value==='exo'?'Exo':'Io'}${value===model?icon('check',15):''}</button>`).join('')}</div></div>
     <div class="home-center"><div class="wordmark"><img src="../../assets/ChatNeo.png" alt="ChatNeo"><h1>${esc(neoGreeting())}</h1></div><div id="neo-thread" class="neo-thread" ${chat.messages.length?'':'hidden'}></div><div class="composer-slot"><form id="home-search" class="home-search original-composer"><div id="neo-extras" class="extras" hidden></div><div class="entry"><button id="neo-upload" class="plus" type="button" title="Upload files" aria-label="Upload files">${icon('plus',21)}</button><textarea id="home-query" rows="1" aria-label="Ask ChatNeo or search the web" placeholder="Ask ChatNeo or search the web" spellcheck="false"></textarea><button id="neo-send" class="submit" type="submit" title="Send" aria-label="Send">${icon('up',19)}</button><input id="neo-files" type="file" multiple hidden accept="image/*,text/*,.csv,.md,.json,.py,.js"></div></form></div></div>
     <div id="neo-drawer-shade" class="drawer-shade" hidden></div><section id="neo-drawer" class="history-drawer" hidden aria-label="Chat history"><div class="drawer-heading"><strong>Chat history</strong><span></span><button id="neo-new-chat" class="icon-button" title="New chat" aria-label="New chat">${icon('plus',18)}</button><button id="neo-drawer-close" class="icon-button" title="Close chat history" aria-label="Close chat history">${icon('close',18)}</button></div><div class="drawer-list" id="neo-history-list"></div><button class="drawer-foot" data-neo-open="chat"><img src="../../assets/ChatNeo.png" alt="" width="16" height="16">Open ChatNeo${icon('forward',15)}</button></section></section>`;

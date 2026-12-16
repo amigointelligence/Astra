@@ -30,7 +30,10 @@ function render(next){
   $('share-screen').classList.toggle('active',state.contextMode==='screen'&&state.contextAttached);
   const tab=state.tabs.find(tab=>tab.id===state.activeId);
   const title=state.contextTitle||tab?.title||'Browser tab';
-  $('context-pill').innerHTML=icon(state.contextMode==='screen'?'screen':'globe',14)+`<span>${esc(state.contextAttached?title:`Attach ${title}`)}</span>`+icon(state.contextAttached?'close':'plus',13);
+  const attachedTab=state.tabs.find(tab=>tab.id===state.activeId);
+  const tabFavicon=safeImage(attachedTab?.favicon)?attachedTab.favicon:'';
+  const contextIcon=state.contextAttached&&state.contextMode!=='screen'&&tabFavicon?`<img class="context-favicon" src="${esc(tabFavicon)}" alt="" referrerpolicy="no-referrer">`:icon(state.contextMode==='screen'?'screen':'globe',14);
+  $('context-pill').innerHTML=contextIcon+`<span>${esc(state.contextAttached?title:`Attach ${title}`)}</span>`+icon(state.contextAttached?'close':'plus',13);
   $('context-pill').classList.toggle('detached',!state.contextAttached);
   $('context-pill').disabled=state.private||(!state.contextAttached&&!!state.contextReason);
   $('context-pill').title=state.contextAttached?`Detach ${title}. Captured only when you send.`:state.contextReason||`Share ${title} when you send`;

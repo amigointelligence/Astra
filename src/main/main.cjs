@@ -260,7 +260,7 @@ class AstraWindow {
     };
     for (const name of ['did-start-loading','did-stop-loading','page-title-updated','did-navigate','did-navigate-in-page','media-started-playing','media-paused']) wc.on(name,update);
     wc.on('did-navigate-in-page', () => { if (!this.private && originOf(tab.url) === originOf(CHATNEO)) this.refreshIdentity(); });
-    wc.on('page-favicon-updated', (_event,icons) => { tab.favicon=icons.find(icon=>/^https?:\/\//.test(icon)) || ''; this.publish(); });
+    wc.on('page-favicon-updated', (_event,icons) => { tab.favicon=icons.find(icon=>/^(https?:\/\/|data:image\/(?:png|jpe?g|gif|webp|x-icon|vnd\.microsoft\.icon);base64,)/i.test(icon)) || ''; this.publish(); });
     wc.on('did-finish-load', () => {
       tab.error=null; update();
       if (!this.private && webURL(tab.url) && !/accounts\.google\.com|login\.microsoftonline\.com|\/oauth|\/callback/i.test(tab.url)) {
@@ -382,7 +382,7 @@ class AstraWindow {
   sidebarState() {
     const tab=this.active;
     const reason=this.private?'Page sharing is off in private windows.':this.contextMode==='screen'&&!this.selectedScreen?'Choose a screen to attach.':this.contextMode==='tab'&&(!tab||tab.kind!=='web')?'Open a website to attach a tab.':this.contextMode==='tab'&&isProtectedURL(tab?.url)?'Sign-in and payment pages are not shared.':'';
-    return {version,private:this.private,settings:{theme:this.data.settings.theme},tabs:this.tabs.map(t=>({id:t.id,title:t.title,url:t.url,kind:t.kind,protected:isProtectedURL(t.url)})),activeId:this.activeId,neoModel:!this.private&&this.identity?.plus&&this.data.neoModel==='exo'?'exo':'io',identity:this.identity,contextAttached:this.contextAttached&&!reason,contextMode:this.contextMode,contextTitle:this.contextMode==='screen'?this.selectedScreen?.name||'Screen':tab?.title||'',contextReason:reason};
+    return {version,private:this.private,settings:{theme:this.data.settings.theme},tabs:this.tabs.map(t=>({id:t.id,title:t.title,url:t.url,kind:t.kind,protected:isProtectedURL(t.url),favicon:t.favicon})),activeId:this.activeId,neoModel:!this.private&&this.identity?.plus&&this.data.neoModel==='exo'?'exo':'io',identity:this.identity,contextAttached:this.contextAttached&&!reason,contextMode:this.contextMode,contextTitle:this.contextMode==='screen'?this.selectedScreen?.name||'Screen':tab?.title||'',contextReason:reason};
   }
   publish() {
     if(this.win.isDestroyed())return;

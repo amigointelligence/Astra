@@ -70,3 +70,36 @@ test('4.2 Exo is limited to verified ChatNeo Plus accounts in both pickers and t
   assert.match(sidebar, /model:chatModel\(\)/);
   assert.match(sidebarHtml, /<option value="exo" hidden disabled>/);
 });
+
+test('tabs are detached pills with a bouncy new-tab arrival', () => {
+  const style = fs.readFileSync(path.join(root, 'src/ui/style.css'), 'utf8');
+  assert.match(style, /#tabstrip\{height:52px;[^}]*border-bottom:1px solid var\(--edge\)/);
+  assert.doesNotMatch(style, /border-radius:12px 12px 0 0/);
+  assert.match(style, /\.tab\{[^}]*border-radius:999px/);
+  assert.match(style, /@keyframes tab-pop/);
+  assert.match(style, /\.tab\.tab-new\{animation:tab-pop/);
+  assert.match(style, /@keyframes home-center-arrive/);
+  assert.match(style, /\.home\.home-arrive \.home-center\{animation:home-center-arrive/);
+  assert.match(style, /prefers-reduced-motion:reduce/);
+  assert.match(app, /seenTabs=new Set\(\),arrivingTabs=new Map\(\),homeArrivals=new Map\(\)/);
+  assert.match(app, /const ARRIVAL_MS=500/);
+  assert.match(app, /if\(!seenTabs\.has\(tab\.id\)\)\{/);
+  assert.match(app, /arrivingTabs\.set\(tab\.id,now\)/);
+  assert.ok(app.includes('animation-delay:-${Math.max(0,Math.min(delay,ARRIVAL_MS-1))}ms'));
+  assert.match(app, /entering\?' tab-new':''/);
+  assert.match(app, /homeArrivals\.get\(state\.activeId\)/);
+  assert.ok(app.includes('--home-arrival-delay:-${Math.min(homeElapsed,ARRIVAL_MS-1)}ms'));
+  assert.match(app, /home-arrive/);
+});
+
+test('ChatNeo context pill shows the attached tab favicon instead of a globe', () => {
+  const sidebar = fs.readFileSync(path.join(root, 'src/ui/sidebar.js'), 'utf8');
+  const sidebarCss = fs.readFileSync(path.join(root, 'src/ui/sidebar.css'), 'utf8');
+  const main = fs.readFileSync(path.join(root, 'src/main/main.cjs'), 'utf8');
+  assert.match(main, /protected:isProtectedURL\(t\.url\),favicon:t\.favicon/);
+  assert.ok(main.includes(String.raw`data:image\/(?:png|jpe?g|gif|webp|x-icon|vnd\.microsoft\.icon);base64,`));
+  assert.match(sidebar, /const tabFavicon=safeImage\(attachedTab\?\.favicon\)\?attachedTab\.favicon:''/);
+  assert.match(sidebar, /state\.contextAttached&&state\.contextMode!=='screen'&&tabFavicon/);
+  assert.ok(sidebar.includes('class="context-favicon" src="${esc(tabFavicon)}"'));
+  assert.match(sidebarCss, /\.context-favicon\{width:15px;height:15px/);
+});
