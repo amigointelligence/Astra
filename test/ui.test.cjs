@@ -49,3 +49,24 @@ test('saved ChatNeo sign-in is encrypted, restored, and attached only to ChatNeo
   assert.ok(main.includes('headers.Authorization = `Bearer ${this.tokens.value}`'));
   assert.doesNotMatch(main, /this\.data\.neoToken\s*=\s*token/);
 });
+
+test('4.2 Exo is limited to verified ChatNeo Plus accounts in both pickers and the client', () => {
+  const sidebar = fs.readFileSync(path.join(root, 'src/ui/sidebar.js'), 'utf8');
+  const sidebarHtml = fs.readFileSync(path.join(root, 'src/ui/sidebar.html'), 'utf8');
+  const main = fs.readFileSync(path.join(root, 'src/main/main.cjs'), 'utf8');
+  const client = fs.readFileSync(path.join(root, 'src/main/neo-client.cjs'), 'utf8');
+  const model = fs.readFileSync(path.join(root, 'src/main/model.cjs'), 'utf8');
+  assert.match(client, /const plus=user\.plan==='plus'\|\|subscription\.hasPlusAccess===true/);
+  assert.match(client, /opts\.model==='exo'&&!account\.plus/);
+  assert.match(model, /plus: input\.plus === true/);
+  assert.match(main, /b\.identity\?\.plus&&payload\.model==='exo'/);
+  assert.match(main, /this\.identity\?\.plus&&this\.data\.neoModel==='exo'/);
+  assert.match(app, /const exoAllowed=\(\)=>!state\.private&&!!state\.identity\?\.plus/);
+  assert.match(app, /const chatModel=\(\)=>exoAllowed\(\)&&state\.neoModel==='exo'\?'exo':'io'/);
+  assert.match(app, /models=exoAllowed\(\)\?\['io','exo'\]:\['io'\]/);
+  assert.match(app, /model:chatModel\(\)/);
+  assert.match(sidebar, /const exoAllowed=\(\)=>!state\.private&&!!state\.identity\?\.plus/);
+  assert.match(sidebar, /exoOption\.hidden=!exoAllowed\(\)/);
+  assert.match(sidebar, /model:chatModel\(\)/);
+  assert.match(sidebarHtml, /<option value="exo" hidden disabled>/);
+});

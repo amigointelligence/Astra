@@ -163,3 +163,44 @@ test('private windows reject even trusted capture while ordinary private chat re
   assert.equal(calls[0].opts.private, true);
   assert.equal(calls[0].opts.context, undefined);
 });
+
+test('ChatNeo account derives Plus from the account plan or subscription access', async () => {
+  const user = { id: 'user-1', plan: 'free', subscription: { status: 'active' } };
+  const controller = createNeoController({ send() {}, session: { async fetch() { return { ok: true, async json() { return user; } }; } } });
+  assert.equal((await controller.account()).plus, false);
+  user.subscription = { hasPlusAccess: true, status: 'active' };
+  assert.equal((await controller.account()).plus, true);
+  user.plan = 'plus'; user.subscription = {};
+  assert.equal((await controller.account()).plus, true);
+});
+
+test('4.2 Exo is refused for free and guest ChatNeo accounts', async () => {
+  const free = createNeoController({ send() {}, session: { async fetch() {
+    return { ok: true, async json() { return { id: 'user-1', plan: 'free' }; } };
+  } } });
+  const denied = await free.submit(valid({ model: 'exo' }));
+  assert.equal(denied.ok, false);
+  assert.match(denied.error, /requires ChatNeo Plus/);
+
+  const guest = createNeoController({ send() {}, session: { async fetch() {
+    return { ok: false, status: 401, async json() { return { error: 'Unauthorized' }; } };
+  } } });
+  const unsigned = await guest.submit(valid({ model: 'exo' }));
+  assert.equal(unsigned.ok, false);
+  assert.match(unsigned.error, /Sign in to ChatNeo/);
+});
+
+test('a verified Plus account can complete a 4.2 Exo request', async () => {
+  const requests = [];
+  const controller = createNeoController({ send() {}, session: { async fetch(url) {
+    requests.push(url);
+    if (url.endsWith('/auth/me')) return { ok: true, async json() { return { id: 'user-1', plan: 'plus' }; } };
+    if (url.endsWith('/entities/PersonalContext/filter')) return { ok: true, async json() { return []; } };
+    if (url.endsWith('/entities/Conversation')) return { ok: true, async json() { return { id: 'chat-1' }; } };
+    if (url.endsWith('/entities/Message')) return { ok: true, async json() { return {}; } };
+    if (url.endsWith('/ai/chat')) return { ok: true, headers: { get: () => 'application/json' }, async json() { return { choices: [{ message: { content: 'Exo answer' } }] }; } };
+    throw new Error('Unexpected ChatNeo endpoint: ' + url);
+  } } });
+  assert.deepEqual(await controller.submit(valid({ model: 'exo' })), { ok: true, content: 'Exo answer' });
+  assert.ok(requests.some(url => url.endsWith('/ai/chat')));
+});

@@ -5,8 +5,10 @@ const icon=(name,size=18)=>`<svg width="${size}" height="${size}" viewBox="0 0 2
 const esc=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 const safeURL=value=>{try{const url=new URL(value);return ['https:','http:'].includes(url.protocol)&&!url.username&&!url.password?url.href:'';}catch{return'';}};
 const safeImage=value=>/^https:\/\//i.test(value||'')||/^data:image\/(png|jpe?g|gif|webp);base64,/i.test(value||'');
-let state={private:false,tabs:[],activeId:null,neoModel:'io',contextAttached:false,contextMode:'tab',contextTitle:'',contextReason:''};
+let state={private:false,tabs:[],activeId:null,identity:null,neoModel:'io',contextAttached:false,contextMode:'tab',contextTitle:'',contextReason:''};
 let chat={messages:[],files:[],busy:false,key:null,error:'',status:''},historyRows=[],toastTimer;
+const exoAllowed=()=>!state.private&&!!state.identity?.plus;
+const chatModel=()=>exoAllowed()&&state.neoModel==='exo'?'exo':'io';
 const jobs=new Map();
 async function invoke(action,payload={}){try{const result=await window.astra.invoke(action,payload);if(result?.error)toast(result.error);return result;}catch(error){toast(error.message||'That action could not be completed.');return null;}}
 function toast(message){clearTimeout(toastTimer);$('toast').textContent=String(message);$('toast').hidden=false;toastTimer=setTimeout(()=>$('toast').hidden=true,4500);}
@@ -34,7 +36,11 @@ function render(next){
   $('context-pill').title=state.contextAttached?`Detach ${title}. Captured only when you send.`:state.contextReason||`Share ${title} when you send`;
   $('context-pill').setAttribute('aria-label',state.contextAttached?`Remove attached ${state.contextMode==='screen'?'screen':'tab'}: ${title}`:`Attach ${title}`);
   $('context-pill').setAttribute('aria-pressed',String(!!state.contextAttached));
-  $('model').value=state.neoModel==='exo'?'exo':'io';
+  const exoOption=$('model').querySelector('option[value="exo"]');
+  if(exoOption){exoOption.hidden=!exoAllowed();exoOption.disabled=!exoAllowed();}
+  if(!exoAllowed()&&state.neoModel==='exo')state.neoModel='io';
+  $('model').value=chatModel();
+  $('model').title=exoAllowed()?'Choose ChatNeo model':'4.2 Io · ChatNeo Plus unlocks Exo';
   $('privacy-note').textContent=contextNotice();
   if(!chat.messages.length)renderThread();
   $('history').disabled=state.private;
@@ -77,7 +83,7 @@ async function submit(){
   const messages=target.messages.filter(message=>message.content).slice(-28).map(({role,content})=>({role,content}));
   target.messages.push({role:'assistant',content:'',pending:true,refs:[]});target.files=[];target.busy=true;target.error='';target.status='';target.key=key;jobs.set(key,target);
   $('prompt').value='';$('share-feedback').hidden=true;compose();renderThread();
-  const result=await invoke('neo-submit',{key,model:state.neoModel==='exo'?'exo':'io',task:intent(text,!!files.length),messages,files,...(target.conversation?{conversation:target.conversation}:{}),...(target.accountId?{accountId:target.accountId}:{})});
+  const result=await invoke('neo-submit',{key,model:chatModel(),task:intent(text,!!files.length),messages,files,...(target.conversation?{conversation:target.conversation}:{}),...(target.accountId?{accountId:target.accountId}:{})});
   if(result?.ok===false||result===null){target.busy=false;target.messages.at(-1).pending=false;target.error=result?.error||'ChatNeo could not complete that request.';jobs.delete(key);if(chat===target){compose();renderThread();}}
 }
 function packet(command){
@@ -103,7 +109,7 @@ async function openHistory(id){const result=await invoke('neo-messages',{id});if
 $('close').onclick=()=>invoke('toggle-sidebar');$('new-chat').onclick=newChat;$('history').onclick=showHistory;
 $('context-pill').onclick=()=>invoke('neo-context-toggle');$('share-screen').onclick=()=>invoke('neo-select-screen');
 $('context-tab').onchange=event=>{const tab=state.tabs.find(tab=>String(tab.id)===event.target.value);if(tab)invoke('activate-tab',{id:tab.id});};
-$('model').onchange=event=>invoke('neo-model',{model:event.target.value});
+$('model').onchange=event=>{const model=event.target.value==='exo'&&!exoAllowed()?'io':event.target.value;event.target.value=model;invoke('neo-model',{model});};
 $('composer').onsubmit=event=>{event.preventDefault();submit();};$('prompt').oninput=compose;
 $('prompt').onkeydown=event=>{if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing){event.preventDefault();submit();}};
 $('upload').onclick=()=>$('files').click();$('files').onchange=async()=>{await addFiles($('files').files);$('files').value='';};

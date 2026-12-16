@@ -56,8 +56,11 @@ test('settings accept only known enum values and actual booleans', () => {
 });
 
 test('ChatNeo identity is sanitized before it is saved with a profile', () => {
-  assert.deepEqual(cleanIdentity({ id:'user-1', firstName:'Astra', name:'Astra User', plan:'pro', personal:true, model:'exo', secret:'nope' }), {
-    id:'user-1', firstName:'Astra', name:'Astra User', plan:'pro', personal:true, model:'exo',
+  assert.deepEqual(cleanIdentity({ id:'user-1', firstName:'Astra', name:'Astra User', plan:'pro', plus:true, personal:true, model:'exo', secret:'nope' }), {
+    id:'user-1', firstName:'Astra', name:'Astra User', plan:'pro', plus:true, personal:true, model:'exo',
+  });
+  assert.deepEqual(cleanIdentity({ id:'user-2', plan:'free' }), {
+    id:'user-2', firstName:'', name:'', plan:'free', plus:false, personal:false, model:'',
   });
   assert.equal(cleanIdentity(null), null);
   assert.equal(cleanIdentity({}), null);
@@ -71,7 +74,7 @@ test('profile store restores a saved ChatNeo identity after a restart', (t) => {
   const identity = { id:'user-1', firstName:'Astra', name:'Astra User', personal:true, secret:'nope' };
   store.saveProfile('default', { neoIdentity:identity });
   assert.deepEqual(store.loadProfile('default').neoIdentity, {
-    id:'user-1', firstName:'Astra', name:'Astra User', plan:'', personal:true, model:'',
+    id:'user-1', firstName:'Astra', name:'Astra User', plan:'', plus:false, personal:true, model:'',
   });
 });
 

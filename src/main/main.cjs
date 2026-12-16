@@ -377,12 +377,12 @@ class AstraWindow {
   state() {
     return {version,private:this.private,profile:store.config.profiles.find(p=>p.id===this.profileId),profiles:store.config.profiles,
       tabs:this.tabs.map(({view,...tab})=>tab),activeId:this.activeId,bookmarks:this.data.bookmarks,history:this.data.history.slice(0,500),downloads:this.data.downloads,
-      settings:this.data.settings,splitId:this.splitId,sidebar:this.sidebar,update:updater?.getState() || {status:'disabled',message:'Preview build'},maximized:this.win.isMaximized(),extensions:this.session.extensions.getAllExtensions(),neoModel:this.data.neoModel==='exo'?'exo':'io',identity:this.identity,welcome:!this.private&&!this.data.settings.welcomeSeen};
+      settings:this.data.settings,splitId:this.splitId,sidebar:this.sidebar,update:updater?.getState() || {status:'disabled',message:'Preview build'},maximized:this.win.isMaximized(),extensions:this.session.extensions.getAllExtensions(),neoModel:!this.private&&this.identity?.plus&&this.data.neoModel==='exo'?'exo':'io',identity:this.identity,welcome:!this.private&&!this.data.settings.welcomeSeen};
   }
   sidebarState() {
     const tab=this.active;
     const reason=this.private?'Page sharing is off in private windows.':this.contextMode==='screen'&&!this.selectedScreen?'Choose a screen to attach.':this.contextMode==='tab'&&(!tab||tab.kind!=='web')?'Open a website to attach a tab.':this.contextMode==='tab'&&isProtectedURL(tab?.url)?'Sign-in and payment pages are not shared.':'';
-    return {version,private:this.private,settings:{theme:this.data.settings.theme},tabs:this.tabs.map(t=>({id:t.id,title:t.title,url:t.url,kind:t.kind,protected:isProtectedURL(t.url)})),activeId:this.activeId,neoModel:this.data.neoModel==='exo'?'exo':'io',identity:this.identity,contextAttached:this.contextAttached&&!reason,contextMode:this.contextMode,contextTitle:this.contextMode==='screen'?this.selectedScreen?.name||'Screen':tab?.title||'',contextReason:reason};
+    return {version,private:this.private,settings:{theme:this.data.settings.theme},tabs:this.tabs.map(t=>({id:t.id,title:t.title,url:t.url,kind:t.kind,protected:isProtectedURL(t.url)})),activeId:this.activeId,neoModel:!this.private&&this.identity?.plus&&this.data.neoModel==='exo'?'exo':'io',identity:this.identity,contextAttached:this.contextAttached&&!reason,contextMode:this.contextMode,contextTitle:this.contextMode==='screen'?this.selectedScreen?.name||'Screen':tab?.title||'',contextReason:reason};
   }
   publish() {
     if(this.win.isDestroyed())return;
@@ -512,7 +512,7 @@ ipcMain.handle('astra:command', async (event,action,payload={}) => {
     case 'neo-account': { const identity=await b.neo.account(); b.setIdentity(identity,!!identity); b.publish(); return b.identity; }
     case 'neo-history': return b.neo.history();
     case 'neo-messages': return b.neo.messages(payload.id);
-    case 'neo-model': b.data.neoModel=payload.model==='exo'?'exo':'io';b.changed();return;
+    case 'neo-model': {const model=!b.private&&b.identity?.plus&&payload.model==='exo'?'exo':'io';b.data.neoModel=model;b.changed();return model;}
     case 'neo-login': return b.newTab(CHATNEO+'login');
     case 'sidebar-ready': b.publish();return;
     case 'neo-context-toggle': if(payload.mode==='tab'){b.contextMode='tab';b.contextAttached=true;}else b.contextAttached=!b.contextAttached;b.publish();return;

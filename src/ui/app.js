@@ -28,10 +28,12 @@ const paths = {
 function icon(name,size=18){return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${name==='more'?3.3:1.8}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[name]||paths.globe}"/></svg>`;}
 function esc(value){return String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 function safeImage(value){try{const u=new URL(value);return u.protocol==='https:'||/^data:image\/(png|jpe?g|gif|webp|x-icon|vnd.microsoft.icon);/i.test(value)?value:'';}catch{return '';}}
-let state={version:'',private:false,profile:{id:'default',name:'Personal'},profiles:[],tabs:[],activeId:null,bookmarks:[],history:[],downloads:[],settings:{theme:'system',searchEngine:'google',restoreSession:true,verticalTabs:false,blockTrackers:true,doNotTrack:false,showBookmarksBar:false,accentColor:'default',profilePhoto:'',welcomeSeen:false},update:{status:'unavailable'},extensions:[],identity:null,welcome:false};
+let state={version:'',private:false,profile:{id:'default',name:'Personal'},profiles:[],tabs:[],activeId:null,bookmarks:[],history:[],downloads:[],settings:{theme:'system',searchEngine:'google',restoreSession:true,verticalTabs:false,blockTrackers:true,doNotTrack:false,showBookmarksBar:false,accentColor:'default',profilePhoto:'',welcomeSeen:false},update:{status:'unavailable'},extensions:[],identity:null,neoModel:'io',welcome:false};
 let pageKey='',pageSnapshot='',toastTimer,findVisible=false,layoutFrame,historyQuery='';
 const neoChats=new Map(),neoJobs=new Map(),neoAccounts=new Set();
 const active=()=>state.tabs.find(t=>t.id===state.activeId);
+const exoAllowed=()=>!state.private&&!!state.identity?.plus;
+const chatModel=()=>exoAllowed()&&state.neoModel==='exo'?'exo':'io';
 
 const ACCENTS=[
   {id:'default',label:'Default',color:''},
@@ -217,9 +219,9 @@ function renderPage(tab){
 }
 function renderHome(){
   const focused=document.activeElement?.id==='home-query';
-  const chat=neoChat(),draft=chat.draft||'',model=state.neoModel==='exo'?'exo':'io';
+  const chat=neoChat(),draft=chat.draft||'',model=chatModel(),models=exoAllowed()?['io','exo']:['io'];
   $('content').innerHTML=`<section class="home original-home${chat.messages.length?' has-thread':''}">
-    <div class="home-nav"><button id="neo-history" class="drawer-toggle" title="Chat history" aria-label="Chat history">${icon('panel',21)}</button><button id="neo-model" class="model-pick" title="Choose model" aria-label="Choose model">4.2 ${model==='exo'?'Exo':'Io'}${icon('down',14)}</button><div id="neo-model-menu" class="model-menu" hidden>${['io','exo'].map(value=>`<button type="button" data-neo-model="${value}"><img src="../../assets/ChatNeo.png" alt="" width="17" height="17">4.2 ${value==='exo'?'Exo':'Io'}${value===model?icon('check',15):''}</button>`).join('')}</div></div>
+    <div class="home-nav"><button id="neo-history" class="drawer-toggle" title="Chat history" aria-label="Chat history">${icon('panel',21)}</button><button id="neo-model" class="model-pick" title="${exoAllowed()?'Choose model':'4.2 Io · ChatNeo Plus unlocks Exo'}" aria-label="Choose model">4.2 ${model==='exo'?'Exo':'Io'}${icon('down',14)}</button><div id="neo-model-menu" class="model-menu" hidden>${models.map(value=>`<button type="button" data-neo-model="${value}"><img src="../../assets/ChatNeo.png" alt="" width="17" height="17">4.2 ${value==='exo'?'Exo':'Io'}${value===model?icon('check',15):''}</button>`).join('')}</div></div>
     <div class="home-center"><div class="wordmark"><img src="../../assets/ChatNeo.png" alt="ChatNeo"><h1>${esc(neoGreeting())}</h1></div><div id="neo-thread" class="neo-thread" ${chat.messages.length?'':'hidden'}></div><div class="composer-slot"><form id="home-search" class="home-search original-composer"><div id="neo-extras" class="extras" hidden></div><div class="entry"><button id="neo-upload" class="plus" type="button" title="Upload files" aria-label="Upload files">${icon('plus',21)}</button><textarea id="home-query" rows="1" aria-label="Ask ChatNeo or search the web" placeholder="Ask ChatNeo or search the web" spellcheck="false"></textarea><button id="neo-send" class="submit" type="submit" title="Send" aria-label="Send">${icon('up',19)}</button><input id="neo-files" type="file" multiple hidden accept="image/*,text/*,.csv,.md,.json,.py,.js"></div></form></div></div>
     <div id="neo-drawer-shade" class="drawer-shade" hidden></div><section id="neo-drawer" class="history-drawer" hidden aria-label="Chat history"><div class="drawer-heading"><strong>Chat history</strong><span></span><button id="neo-new-chat" class="icon-button" title="New chat" aria-label="New chat">${icon('plus',18)}</button><button id="neo-drawer-close" class="icon-button" title="Close chat history" aria-label="Close chat history">${icon('close',18)}</button></div><div class="drawer-list" id="neo-history-list"></div><button class="drawer-foot" data-neo-open="chat"><img src="../../assets/ChatNeo.png" alt="" width="16" height="16">Open ChatNeo${icon('forward',15)}</button></section></section>`;
   $('home-query').value=draft;
@@ -227,7 +229,7 @@ function renderHome(){
   $('home-query').oninput=()=>{chat.draft=$('home-query').value;neoComposer(chat);};
   $('home-query').onkeydown=event=>{if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing){event.preventDefault();neoSubmit();}};
   $('neo-model').onclick=()=>{$('neo-model-menu').hidden=!$('neo-model-menu').hidden;};
-  $('neo-model-menu').onclick=event=>{const button=event.target.closest('[data-neo-model]');if(button){$('neo-model-menu').hidden=true;invoke('neo-model',{model:button.dataset.neoModel});}};
+  $('neo-model-menu').onclick=event=>{const button=event.target.closest('[data-neo-model]');if(!button)return;$('neo-model-menu').hidden=true;const model=button.dataset.neoModel==='exo'&&!exoAllowed()?'io':button.dataset.neoModel;invoke('neo-model',{model});};
   $('neo-history').onclick=neoHistory;
   $('neo-drawer-close').onclick=$('neo-drawer-shade').onclick=()=>{$('neo-drawer').hidden=true;$('neo-drawer-shade').hidden=true;};
   $('neo-new-chat').onclick=()=>{if(chat.busy)invoke('neo-cancel',{key:chat.key});neoChats.delete(state.activeId);renderHome();};
@@ -290,7 +292,7 @@ async function neoSubmit(){
   chat.messages.push({role:'user',content:text||'Describe the attached files.',fileNames:files.map(file=>file.name)});
   const messages=chat.messages.filter(message=>message.content).slice(-28).map(({role,content})=>({role,content}));
   chat.messages.push({role:'assistant',content:'',pending:true,refs:[]});neoJobs.set(key,chat);
-  const payload={key,model:state.neoModel==='exo'?'exo':'io',task,messages,files,...(chat.conversation?{conversation:chat.conversation}:{}),...(chat.accountId?{accountId:chat.accountId}:{})};
+  const payload={key,model:chatModel(),task,messages,files,...(chat.conversation?{conversation:chat.conversation}:{}),...(chat.accountId?{accountId:chat.accountId}:{})};
   renderHome();$('home-query')?.focus();
   const result=await invoke('neo-submit',payload);
   if(result?.ok===false||result===null){chat.busy=false;chat.messages.at(-1).pending=false;neoJobs.delete(key);chat.error=result?.error||'ChatNeo could not complete that request.';if(active()?.kind==='home'&&neoChat()===chat){neoThread(chat);neoComposer(chat);}}

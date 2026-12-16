@@ -98,7 +98,9 @@ class Neo{
     const given=[user.first_name,user.firstName,user.given_name,user.givenName].find(v=>typeof v==='string'&&v.trim())
     const human=full.toLowerCase()!==handle&&!full.includes('@')&&/\s/u.test(full)
     const firstName=String(given||(human?full:'')).trim().split(/\s+/u)[0]
-    return {id:user.id,firstName,name:user.full_name||user.username||user.email,plan:user.plan,personal:user.personal_intelligence_enabled!==false,model:user.model_preference}
+    const subscription=user.subscription&&typeof user.subscription==='object'&&!Array.isArray(user.subscription)?user.subscription:{}
+    const plus=user.plan==='plus'||subscription.hasPlusAccess===true
+    return {id:user.id,firstName,name:user.full_name||user.username||user.email,plan:user.plan,plus,personal:user.personal_intelligence_enabled!==false,model:user.model_preference}
   }
   async chats(){
     const user=await this.account()
@@ -121,6 +123,7 @@ class Neo{
       if(opts.conversation||opts.accountId||opts.files?.length||opts.task==='image'||opts.model==='exo')throw err
       account={personal:false};opts.private=true;emit({guest:true})
     }
+    if(opts.model==='exo'&&!account.plus)throw Error('4.2 Exo requires ChatNeo Plus. Switch to 4.2 Io.')
     if(opts.accountId&&opts.accountId!==account.id)throw Error('Account changed. Start a new chat.')
     const {messages,task,model}=opts
     const last=messages.at(-1),files=[]

@@ -41,6 +41,13 @@ async function until(fn,label){const end=Date.now()+20000;while(Date.now()<end){
   await ui.evaluate(()=>{window.__stateEvents=0;window.astra.onState(()=>window.__stateEvents++);});
   await new Promise(resolve=>setTimeout(resolve,1000));
   assert.ok(await ui.evaluate(()=>window.__stateEvents)<15);check('Idle browser stays steady without repeated tab/window creation');
+  assert.equal((await state(ui)).identity,null);
+  assert.equal(await ui.locator('[data-neo-model]').count(),1);
+  assert.equal(await ui.locator('[data-neo-model="exo"]').count(),0);
+  assert.match(await ui.locator('#neo-model').innerText(),/4\.2 Io/);
+  await invoke(ui,'neo-model',{model:'exo'});
+  assert.equal((await state(ui)).neoModel,'io');
+  check('Signed-out profiles can only select 4.2 Io');
   assert.ok((await app.evaluate(()=>process.versions)).electron);check('Chromium runs inside the Electron app runtime');
   await invoke(ui,'navigate',{value:base+'/cookie'});
   await until(async()=>{const s=await state(ui);return s.tabs.some(t=>t.url===base+'/cookie'&&!t.loading&&t.title.includes('/cookie'));},'first website');

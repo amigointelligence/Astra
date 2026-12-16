@@ -86,7 +86,7 @@ function cleanIdentity(input) {
   };
   const id = text('id', 200);
   if (!id) return null;
-  return { id, firstName: text('firstName', 100), name: text('name', 200), plan: text('plan', 80), personal: input.personal === true, model: text('model', 80) };
+  return { id, firstName: text('firstName', 100), name: text('name', 200), plan: text('plan', 80), plus: input.plus === true, personal: input.personal === true, model: text('model', 80) };
 }
 
 function cleanEncryptedToken(input) {
