@@ -1,0 +1,34 @@
+'use strict';
+const assert=require('node:assert/strict');
+const test=require('node:test');
+const {canShareTab,canChooseVisibility,connectionStatus}=require('../src/main/site-info.cjs');
+test('only a verified connection for the loaded site is green',()=>{
+  const tab={kind:'web',siteTLS:{origin:'https://site.test',state:'secure',certificate:{issuer:'Test CA',protocol:'TLS 1.3'}}};
+  assert.equal(connectionStatus(tab,'https://site.test').tone,'secure');
+  assert.equal(connectionStatus(tab,'http://site.test').tone,'insecure');
+  assert.equal(connectionStatus({...tab,error:'ERR_CERT_AUTHORITY_INVALID'},'https://site.test').tone,'insecure');
+  assert.equal(connectionStatus({...tab,sitePending:true},'https://site.test').tone,'unknown');
+  assert.equal(connectionStatus(tab,'https://other.test').tone,'unknown');
+  const pending={...tab,sitePending:true,siteTLS:{...tab.siteTLS,url:'https://site.test/new'}};
+  assert.equal(connectionStatus(pending,'https://site.test/new').tone,'secure');
+  assert.equal(connectionStatus(pending,'https://site.test/old').tone,'unknown');
+  assert.equal(connectionStatus({...pending,siteCheckTimedOut:true},'https://site.test/old').label,'Connection not verified');
+  assert.equal(connectionStatus({...tab,siteTLS:{...tab.siteTLS,certificate:null}},'https://site.test').tone,'unknown');
+  assert.equal(connectionStatus({kind:'home'},'').tone,'local');
+});
+test('visibility defaults to Allowed, honors per-tab website blocks, and protects sensitive pages',()=>{
+  const tab={kind:'web'};
+  const url='https://site.test/';
+  assert.equal(canChooseVisibility(tab,url),true);
+  assert.equal(canShareTab(tab,url),true);
+  tab.neoVisibilityBlocked=new Set(['https://site.test']);
+  assert.equal(canShareTab(tab,url),false);
+  assert.equal(canShareTab(tab,'https://site.test/next'),false);
+  assert.equal(canShareTab({...tab,neoVisibilityBlocked:undefined},url),true);
+  assert.equal(canShareTab(tab,'https://other.test/'),true);
+  tab.neoVisibilityBlocked.clear();
+  assert.equal(canShareTab(tab,'https://site.test/login'),false);
+  assert.equal(canShareTab(tab,url,true),false);
+  assert.equal(canShareTab({...tab,ghost:true},url),false);
+  assert.equal(canShareTab({...tab,sitePending:true},url),false);
+});

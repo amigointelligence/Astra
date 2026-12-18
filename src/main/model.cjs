@@ -86,7 +86,9 @@ function cleanIdentity(input) {
   };
   const id = text('id', 200);
   if (!id) return null;
-  return { id, firstName: text('firstName', 100), name: text('name', 200), plan: text('plan', 80), plus: input.plus === true, personal: input.personal === true, model: text('model', 80) };
+  const avatar = typeof input.avatar === 'string' && input.avatar.length < 100000 && /^data:image\/png;base64,[a-z0-9+/=]+$/i.test(input.avatar) ? input.avatar : '';
+  const email=text('email',254);const avatarSource=avatar?text('avatarSource',2500):'';
+  return { id, firstName: text('firstName', 100), name: text('name', 200), plan: text('plan', 80), plus: input.plus === true, personal: input.personal === true, model: text('model', 80), ...(email?{email}:{}), ...(avatar?{avatar,avatarSource}:{}) };
 }
 
 function cleanEncryptedToken(input) {
@@ -169,9 +171,16 @@ function cleanConfig(input) {
     if (!isRecord(profile) || typeof profile.id !== 'string' || !PROFILE_ID.test(profile.id) || seen.has(profile.id)) return false;
     seen.add(profile.id);
     return true;
-  }).map((profile) => ({ id: profile.id, name: typeof profile.name === 'string' && profile.name.trim() ? profile.name.trim().slice(0, 80) : profile.id }));
+  }).map((profile) => ({ id: profile.id, name: typeof profile.name === 'string' && profile.name.trim() ? profile.name.trim().slice(0, 80) : profile.id, ...(typeof profile.accountId==='string'&&profile.accountId.length<=200&&!CONTROL.test(profile.accountId)&&profile.accountId?{accountId:profile.accountId}:{}) }));
   if (!profiles.length) profiles.push({ id: 'default', name: 'Personal' });
   return { activeProfile: profiles.some((profile) => profile.id === source.activeProfile) ? source.activeProfile : profiles[0].id, profiles };
+}
+
+function cleanBookmarkFavicon(value) {
+  if(typeof value!=='string'||value.length>32768)return '';
+  if(/^data:image\/(?:png|jpe?g|gif|webp|x-icon|vnd\.microsoft\.icon);base64,[A-Za-z0-9+/]+={0,2}$/i.test(value))return value;
+  try{const url=new URL(value);if(url.protocol==='https:'&&!url.username&&!url.password)return url.href;}catch{}
+  return '';
 }
 
 function cleanUrlItems(items) {
@@ -204,7 +213,7 @@ function cleanProfile(input) {
   const source = isRecord(input) ? copy(input) : {};
   return {
     ...source,
-    bookmarks: cleanUrlItems(source.bookmarks),
+    bookmarks: cleanUrlItems(source.bookmarks).map(item=>typeof item==='object'?{...item,favicon:cleanBookmarkFavicon(item.favicon)}:item),
     history: cleanUrlItems(source.history),
     downloads: Array.isArray(source.downloads) ? source.downloads.filter(isRecord) : [],
     settings: cleanSettings(source.settings),
@@ -237,4 +246,4 @@ function createProfileStore(userData) {
   return store;
 }
 
-module.exports = { normalizeNavigation, cleanSettings, cleanIdentity, cleanEncryptedToken, DEFAULT_SETTINGS, ACCENT_COLORS, readJson, writeJsonAtomic, createProfileStore };
+module.exports = { cleanBookmarkFavicon, normalizeNavigation, cleanSettings, cleanIdentity, cleanEncryptedToken, DEFAULT_SETTINGS, ACCENT_COLORS, readJson, writeJsonAtomic, createProfileStore };

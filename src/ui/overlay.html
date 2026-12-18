@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; font-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>Astra overlay</title>
+  <link rel="stylesheet" href="style.css">
+  <style>
+    html,body{background:transparent!important;overflow:hidden}
+    body{margin:0}
+    #overlay-root{position:fixed;inset:0;padding:6px;overflow:auto}
+    .astra-menu,.profile-menu,.bookmarks-overlay-panel{position:relative;top:auto;right:auto;left:auto;bottom:auto}
+    .bookmarks-overlay-panel{width:100%;height:100%;max-height:none;border:0;box-shadow:none;backdrop-filter:none;background:var(--paper)}
+    #overlay-root:has(>.bookmarks-overlay-panel){padding:0;overflow:hidden}
+    .astra-menu{width:100%}
+    #overlay-root:has(>.astra-menu){padding:0;overflow:hidden}
+    .profile-menu{width:100%}
+    #overlay-root:has(>.address-results),#overlay-root:has(>.site-info-wrap){padding:0;overflow:hidden}
+  </style>
+</head>
+<body>
+  <div id="overlay-root"></div>
+  <script src="overlay.js"></script>
+</body>
+</html>

@@ -1,10 +1,13 @@
 'use strict';
 
 const { Neo } = require('./neo-client.cjs');
+const {randomUUID}=require('node:crypto');
+const connectors=require('./neo-connectors.cjs');
+const contactActions=require('./neo-contact-actions.cjs');
 const ORIGIN = 'https://chatneoai.vercel.app';
 const MAX_FILE = 15 * 1024 * 1024;
 const MAX_TOTAL = 20 * 1024 * 1024;
-const ALLOWED = new Set(['key', 'model', 'task', 'messages', 'files', 'thinking', 'conversation', 'accountId', 'private']);
+const ALLOWED = new Set(['key', 'model', 'task', 'messages', 'files', 'thinking', 'conversation', 'accountId', 'private', 'connector', 'contactId']);
 const record = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const controls = /[\u0000-\u001f\u007f]/;
 
@@ -57,7 +60,11 @@ function validatePayload(payload, isPrivate) {
   const thinking = payload.thinking === undefined ? 'medium' : payload.thinking;
   if (!['light', 'medium', 'high', 'xhigh', 'max'].includes(thinking)) throw new Error('Invalid thinking mode.');
   if (payload.private !== undefined && typeof payload.private !== 'boolean') throw new Error('Invalid private-chat setting.');
-  return { key, opts: { model, task, thinking, messages, files, private: isPrivate || payload.private === true,
+  const connector=payload.connector;
+  if(connector!==undefined&&(!connectors.isConnector(connector)||task!=='chat'||isPrivate||payload.private))throw new Error('Use a productivity connector from a regular ChatNeo tab.');
+  if(payload.contactId!==undefined&&connector!=='contacts')throw new Error('Choose a contact from the Contacts menu.');
+  const contactId=optionalId(payload.contactId,'contact');
+  return { key, opts: { connector, contactId, model, task, thinking, messages, files, private: isPrivate || payload.private === true,
     conversation: optionalId(payload.conversation, 'conversation'), accountId: optionalId(payload.accountId, 'account') } };
 }
 
@@ -99,19 +106,20 @@ function validateTrustedContext(input, isPrivate) {
   return context;
 }
 
-function createNeoController({ session, send, isPrivate = false, neoClient } = {}) {
+function createNeoController({ session, send, isPrivate = false, neoClient, getToken = () => '', onExpired = () => {} } = {}) {
   if (typeof send !== 'function') throw new TypeError('A ChatNeo packet handler is required.');
   if (!neoClient && typeof session?.fetch !== 'function') throw new TypeError('An Electron session is required.');
   let disposed = false;
   const lifetime = new AbortController();
   const jobs = new Map();
+  const drafts = new Map();
   const scopedSession = { fetch(url, options = {}) {
     let target;
     try { target = new URL(url); } catch { throw new Error('Invalid ChatNeo API address.'); }
     if (target.origin !== ORIGIN || !target.pathname.startsWith('/api/') || target.username || target.password) throw new Error('ChatNeo may only use its fixed API origin.');
     return session.fetch(target.href, { ...options, redirect: 'error', signal: options.signal ? AbortSignal.any([options.signal, lifetime.signal]) : lifetime.signal });
   } };
-  const client = neoClient || new Neo(scopedSession);
+  async function use(run){const token=isPrivate?'':getToken(),client=neoClient||new Neo(scopedSession,token);try{return await run(client);}catch(error){if(token&&error?.status===401)onExpired(token);throw error;}}
   const emit = packet => { if (!disposed) { try { send(packet); } catch { /* the owning window may have closed */ } } };
   const fail = (key, error) => {
     const message = String(error?.name === 'AbortError' ? 'Request cancelled.' : error?.message || 'ChatNeo could not complete the request.').slice(0, 1000);
@@ -121,7 +129,7 @@ function createNeoController({ session, send, isPrivate = false, neoClient } = {
   };
   const requireLive = () => { if (disposed) throw new Error('This ChatNeo window has closed.'); };
   return {
-    async submit(payload, trustedContext) {
+    async submit(payload, trustedContext, owner) {
       requireLive();
       const key = keyOf(payload?.key);
       if (jobs.has(key)) { jobs.get(key).abort(); throw new Error('A request with this key is already running. It was cancelled.'); }
@@ -134,14 +142,64 @@ function createNeoController({ session, send, isPrivate = false, neoClient } = {
       catch (error) { return fail(key, error); }
       const controller = new AbortController();
       jobs.set(key, controller);
+      const tokenAtSubmit=getToken();
       try {
-        const result = await client.answer(validated.opts, packet => emit({ ...packet, type: 'neo-packet', key }), controller.signal);
+        const result = await use(client=>client.answer(validated.opts, packet => emit({ ...packet, type: 'neo-packet', key }), controller.signal));
         controller.signal.throwIfAborted();
         const value = typeof result === 'string' ? { content: result } : record(result) ? result : { content: '' };
-        emit({ ...value, type: 'neo-finished', key, ok: true });
-        return { ...value, ok: true };
+        const {draft,...safe}=value;
+        if(draft){
+          if(getToken()!==tokenAtSubmit)throw new Error('ChatNeo account changed. Start a new draft.');
+          while(drafts.size>=20)drafts.delete(drafts.keys().next().value);
+          const draftId=randomUUID();
+          drafts.set(draftId,{draft,owner,token:tokenAtSubmit,accountId:value.accountId,conversation:value.conversation,expires:Date.now()+1800000});
+          safe.draft={draftId,id:draft.id,title:draft.title,preview:draft.preview,...(draft.action?{action:draft.action,primary:draft.primary,blocked:!!draft.blocked}:{})};
+        }
+        emit({ ...safe, type: 'neo-finished', key, ok: true });
+        return { ...safe, ok: true };
       } catch (error) { return fail(key, error); }
       finally { if (jobs.get(key) === controller) jobs.delete(key); }
+    },
+    async gmailStatus(accountId){
+      requireLive();
+      return use(async client=>{
+        const account=await client.account();
+        if(account.id!==accountId)throw Error('ChatNeo account changed. Check Gmail again.');
+        const s=await client.gmail('session');
+        return {connected:s?.connected===true,linked:s?.linked===true,email:typeof s?.email==='string'?s.email.slice(0,254):''};
+      });
+    },
+    async recheckEmailDraft(draftId,owner,stillAllowed){
+      requireLive();
+      const entry=typeof draftId==='string'&&drafts.get(draftId);
+      if(!entry||entry.draft.action!=='email'||entry.owner!==owner||entry.expires<Date.now()||entry.token!==getToken()||isPrivate||!stillAllowed())throw Error('This draft expired or the account changed. Start a new draft.');
+      return use(async client=>{
+        const account=await client.account();
+        if(account.id!==entry.accountId)throw Error('The ChatNeo account changed.');
+        const d=await contactActions.emailDraft(client,entry.draft.data);
+        if(drafts.get(draftId)!==entry||entry.token!==getToken()||!stillAllowed())throw Error('The ChatNeo account or draft changed.');
+        entry.draft=d;
+        return {preview:d.preview,blocked:d.blocked,primary:d.primary};
+      });
+    },
+    async resolveDraft(draftId,owner,confirmed,stillAllowed=()=>true){
+      requireLive();
+      const entry=typeof draftId==='string'&&drafts.get(draftId);
+      if(!entry||entry.owner!==owner||entry.expires<Date.now()||entry.token!==getToken()||isPrivate||!stillAllowed())throw new Error('This draft has expired or the ChatNeo account changed. Start a new draft.');
+      drafts.delete(draftId);
+      if(!confirmed)return {discarded:true};
+      return use(async client=>{
+        const identity=await client.account();
+        if(!identity?.id||identity.id!==entry.accountId||entry.token!==getToken()||!stillAllowed())throw new Error('ChatNeo account changed. Start a new draft.');
+        if(entry.draft.action){
+          const result=await contactActions.perform(client,entry.draft,AbortSignal.timeout(45000),()=>entry.token===getToken()&&stillAllowed());
+          if(entry.conversation&&entry.token===getToken()&&stillAllowed())try{await client.call('entities/Message',{conversation_id:entry.conversation,role:'assistant',content:result.item?result.outcome:entry.draft.action==='email'?'Email sent via Gmail.':result.outcome,...result.ref});}catch{}
+          return result;
+        }
+        const {item,items,ref}=await connectors.create(client,entry.draft,AbortSignal.timeout(45000));
+        if(entry.conversation)try{await client.call('entities/Message',{conversation_id:entry.conversation,role:'assistant',content:items?'Created '+items.length+' items.':'Created '+item.title+'.',...ref});}catch{}
+        return {item,items};
+      });
     },
     cancel(key) {
       const controller = jobs.get(keyOf(key));
@@ -150,16 +208,18 @@ function createNeoController({ session, send, isPrivate = false, neoClient } = {
     },
     async account() {
       requireLive();
-      try { return await client.account(); }
+      try { return await use(client=>client.account()); }
       catch (error) { if (error?.status === 401 || /^Sign in to ChatNeo/.test(error?.message || '')) return null; throw error; }
     },
-    async history() { requireLive(); return client.chats(); },
+    async updateModel(model){requireLive();return use(client=>client.updateModel(model));},
+    async contacts() { requireLive(); return use(client=>contactActions.list(client)); },
+    async history() { requireLive(); return use(client=>client.chats()); },
     async messages(id) {
       requireLive();
       if (typeof id !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(id)) throw new Error('Choose a valid conversation.');
-      return client.messages(id);
+      return use(client=>client.messages(id));
     },
-    dispose() { if (disposed) return; disposed = true; lifetime.abort(); for (const controller of jobs.values()) controller.abort(); jobs.clear(); },
+    dispose() { if (disposed) return; disposed = true; lifetime.abort(); drafts.clear(); for (const controller of jobs.values()) controller.abort(); jobs.clear(); },
   };
 }
 

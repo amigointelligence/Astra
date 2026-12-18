@@ -6,6 +6,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https: data:; base-uri 'none'; form-action 'none'">
   <title>ChatNeo · Astra</title>
   <link rel="stylesheet" href="sidebar.css">
+  <link rel="stylesheet" href="connectors.css">
 </head>
 <body>
   <header class="side-top">
@@ -27,6 +28,7 @@
       <div class="entry">
         <textarea id="prompt" rows="1" maxlength="24000" placeholder="Ask ChatNeo…" aria-label="Ask ChatNeo"></textarea>
         <button id="upload" class="plus" type="button" title="Upload files" aria-label="Upload files"></button>
+        <span id="connector-slot"></span>
         <label class="model"><select id="model" aria-label="ChatNeo model"><option value="io">4.2 Io</option><option value="exo" hidden disabled>4.2 Exo</option></select><span id="model-down"></span></label>
         <button id="send" class="submit" type="submit" title="Send" aria-label="Send"></button>
         <input id="files" type="file" multiple accept="image/*,text/*,.csv,.md,.json,.py,.js" hidden>
@@ -41,6 +43,7 @@
     <button id="login" class="drawer-foot">Sign in to ChatNeo</button>
   </section>
   <div id="toast" role="status" aria-live="polite" hidden></div>
+  <script src="connectors.js"></script>
   <script src="sidebar.js"></script>
 </body>
 </html>

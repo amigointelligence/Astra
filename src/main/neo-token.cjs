@@ -12,6 +12,29 @@ function validEncrypted(value) {
   return typeof value === 'string' && value.length > 0 && value.length <= 16384 && ENCRYPTED.test(value);
 }
 
+function canUseWebSession(request) {
+  if(request?.resourceType!=='xhr')return false;
+  if(request.initiatorOrigin!==ORIGIN){
+    const site=Object.entries(request.requestHeaders||{}).find(([name])=>name.toLowerCase()==='sec-fetch-site')?.[1];
+    if(request.initiatorOrigin||site!=='same-origin')return false;
+  }
+  try{
+    const target=new URL(request.url), frame=request.frame;
+    if(target.origin!==ORIGIN||target.username||target.password||!target.pathname.startsWith('/api/'))return false;
+    if(!frame||frame.parent||new URL(frame.url).origin!==ORIGIN)return false;
+    return !['login','register'].includes(authAction(target.href));
+  }catch{return false;}
+}
+
+function applyWebSessionHeaders(request,headers,token){
+  if(!validToken(token)||!canUseWebSession(request))return;
+  const has=name=>Object.keys(headers).some(key=>key.toLowerCase()===name);
+  const gmail=/^\/api\/gmail(?:\/|$)/.test(new URL(request.url).pathname);
+  if(gmail){
+    // Gmail's Authorization bearer, when present, is Google's credential.
+    if(!has('x-chatneo-token'))headers['X-ChatNeo-Token']=token;
+  }else if(!has('authorization'))headers.Authorization='Bearer '+token;
+}
 function authAction(url) {
   let target;
   try { target = new URL(url); } catch { return ''; }
@@ -57,4 +80,4 @@ function createTokenStore({ safeStorage, read, write } = {}) {
   };
 }
 
-module.exports = { ORIGIN, validToken, validEncrypted, authAction, tokenFromAuthResponse, isLogoutResponse, createTokenStore };
+module.exports = { ORIGIN, canUseWebSession, applyWebSessionHeaders, validToken, validEncrypted, authAction, tokenFromAuthResponse, isLogoutResponse, createTokenStore };

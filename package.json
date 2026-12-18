@@ -1,7 +1,7 @@
 {
   "name": "astra-browser",
   "productName": "Astra",
-  "version": "2.0.4",
+  "version": "2.0.5",
   "description": "Astra — an original Chromium browser with ChatNeo, built for Windows.",
   "main": "src/main/main.cjs",
   "author": {
@@ -13,6 +13,7 @@
     "start": "electron .",
     "test": "node --test test/*.test.cjs",
     "test:browser": "node scripts/smoke.cjs",
+    "verify": "npm test && npm run test:browser",
     "icons": "node scripts/icons.cjs",
     "pack": "npm run icons && electron-builder --win --x64 --dir --config electron-builder.cjs --publish never",
     "dist": "npm run icons && electron-builder --win nsis --x64 --config electron-builder.cjs --publish never"
